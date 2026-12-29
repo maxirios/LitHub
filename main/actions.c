@@ -126,39 +126,42 @@ void action_dash_tab_sensors(lv_event_t *e)
     loadScreen(SCREEN_ID_DASHBOARD_SENSORS);
 }
 
+static void handle_toggle_local_actuator(int idx, lv_obj_t *btn)
+{
+    bool st = relay_ctrl_toggle(idx);
+    if (!relay_ctrl_has_feedback(idx)) {
+        sync_local_relay_btn(btn, st);
+    }
+}
+
 void action_toggle_local_relay1(lv_event_t *e)
 {
     (void)e;
-    bool st = relay_ctrl_toggle(0);
-    sync_local_relay_btn(objects.dash_relay_btn_1, st);
+    handle_toggle_local_actuator(0, objects.dash_relay_btn_1);
 }
 
 void action_toggle_local_relay2(lv_event_t *e)
 {
     (void)e;
-    bool st = relay_ctrl_toggle(1);
-    sync_local_relay_btn(objects.dash_relay_btn_2, st);
+    handle_toggle_local_actuator(1, objects.dash_relay_btn_2);
 }
 
 void action_toggle_local_relay3(lv_event_t *e)
 {
     (void)e;
-    bool st = relay_ctrl_toggle(2);
-    sync_local_relay_btn(objects.dash_relay_btn_3, st);
+    handle_toggle_local_actuator(2, objects.dash_relay_btn_3);
 }
 
 void action_toggle_local_relay4(lv_event_t *e)
 {
     (void)e;
-    bool st = relay_ctrl_toggle(3);
-    sync_local_relay_btn(objects.dash_relay_btn_4, st);
+    handle_toggle_local_actuator(3, objects.dash_relay_btn_4);
 }
 
 void action_toggle_local_relay5(lv_event_t *e)
 {
     (void)e;
-    bool st = relay_ctrl_toggle(4);
-    sync_local_relay_btn(objects.dash_relay_btn_5, st);
+    handle_toggle_local_actuator(4, objects.dash_relay_btn_5);
 }
 
 static void toggle_remote_node_actuator(uint8_t node_idx, lv_obj_t *sub_lbl)

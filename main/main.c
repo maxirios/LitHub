@@ -391,6 +391,28 @@ static void actualizar_ticker_instancia(const ticker_bar_widgets_t *tw,
   }
 }
 
+static void sync_local_relays_ui_state(void) {
+  uint8_t count = (uint8_t)relay_ctrl_get_count();
+  lv_obj_t *btns[5] = {objects.dash_relay_btn_1, objects.dash_relay_btn_2,
+                       objects.dash_relay_btn_3, objects.dash_relay_btn_4,
+                       objects.dash_relay_btn_5};
+  for (uint8_t i = 0; i < 5 && i < count; i++) {
+    if (btns[i]) {
+      aplicar_btn_rele_estilo(btns[i], relay_ctrl_get_state(i));
+    }
+  }
+}
+
+static void on_local_actuator_changed(int idx, bool new_state) {
+  (void)idx;
+  (void)new_state;
+  s_eez_ui_sucio = true;
+  if (ui_port_lock(20)) {
+    sync_local_relays_ui_state();
+    ui_port_unlock();
+  }
+}
+
 static void init_local_relays_ui(void) {
   uint8_t count = relay_ctrl_get_count();
   if (objects.dash_relays_sub) {
@@ -574,6 +596,8 @@ static void refresco_eez_ui_timer_cb(lv_timer_t *t) {
   if (!s_eez_ui_sucio)
     return;
   s_eez_ui_sucio = false;
+
+  sync_local_relays_ui_state();
 
   static ui_estado_aula_t snap;
   if (ui_bridge_get_snapshot(&snap) != ESP_OK)
@@ -1225,6 +1249,7 @@ void app_main(void) {
         ui_bridge_registrar_observador(on_ui_bridge_notif, NULL);
         lv_timer_create(refresco_eez_ui_timer_cb, 250, NULL);
         ui_port_unlock();
+        relay_ctrl_register_cb(on_local_actuator_changed);
         ESP_LOGI(TAG, "Interfaz EEZ Studio inicializada con exito");
       }
     } else {

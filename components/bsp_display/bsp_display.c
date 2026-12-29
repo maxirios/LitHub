@@ -8,10 +8,10 @@
 #include "esp_lcd_panel_rgb.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 
 static const char *TAG = "bsp_display";
 
-#define BSP_I2C_NUM          I2C_NUM_0
 #define BSP_I2C_SDA_PIN      8
 #define BSP_I2C_SCL_PIN      9
 #define BSP_I2C_FREQ_HZ      400000
@@ -47,10 +47,18 @@ static const char *TAG = "bsp_display";
 
 static esp_lcd_panel_handle_t s_panel_handle = NULL;
 static bool s_i2c_initialized = false;
+static SemaphoreHandle_t s_i2c_mutex = NULL;
 static uint8_t s_ch422g_io_state = 0x00;
 
 esp_err_t bsp_i2c_init(void)
 {
+    if (s_i2c_mutex == NULL) {
+        s_i2c_mutex = xSemaphoreCreateMutex();
+        if (s_i2c_mutex == NULL) {
+            ESP_LOGE(TAG, "Sin memoria para mutex I2C");
+            return ESP_ERR_NO_MEM;
+        }
+    }
     if (s_i2c_initialized) {
         return ESP_OK;
     }
@@ -74,6 +82,27 @@ esp_err_t bsp_i2c_init(void)
     return err;
 }
 
+esp_err_t bsp_i2c_lock(uint32_t timeout_ms)
+{
+    if (s_i2c_mutex == NULL) {
+        esp_err_t err = bsp_i2c_init();
+        if (err != ESP_OK || s_i2c_mutex == NULL) {
+            return ESP_ERR_INVALID_STATE;
+        }
+    }
+    if (xSemaphoreTake(s_i2c_mutex, pdMS_TO_TICKS(timeout_ms)) == pdTRUE) {
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+void bsp_i2c_unlock(void)
+{
+    if (s_i2c_mutex != NULL) {
+        xSemaphoreGive(s_i2c_mutex);
+    }
+}
+
 esp_err_t bsp_display_backlight_init(void)
 {
     esp_err_t err = bsp_i2c_init();
@@ -82,7 +111,12 @@ esp_err_t bsp_display_backlight_init(void)
     }
 
     uint8_t set_cmd = 0x01; // Activa salidas IO en CH422G
-    err = i2c_master_write_to_device(BSP_I2C_NUM, CH422G_I2C_ADDR_SET, &set_cmd, 1, pdMS_TO_TICKS(100));
+    if (bsp_i2c_lock(100) == ESP_OK) {
+        err = i2c_master_write_to_device(BSP_I2C_NUM, CH422G_I2C_ADDR_SET, &set_cmd, 1, pdMS_TO_TICKS(100));
+        bsp_i2c_unlock();
+    } else {
+        err = ESP_ERR_TIMEOUT;
+    }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Expansor CH422G no respondio a configuracion de salidas (err=%s)", esp_err_to_name(err));
     }
@@ -97,7 +131,12 @@ esp_err_t bsp_display_set_backlight(bool on)
     }
 
     s_ch422g_io_state = on ? CH422G_VAL_BL_ON : CH422G_VAL_BL_OFF;
-    err = i2c_master_write_to_device(BSP_I2C_NUM, CH422G_I2C_ADDR_IO, &s_ch422g_io_state, 1, pdMS_TO_TICKS(100));
+    if (bsp_i2c_lock(100) == ESP_OK) {
+        err = i2c_master_write_to_device(BSP_I2C_NUM, CH422G_I2C_ADDR_IO, &s_ch422g_io_state, 1, pdMS_TO_TICKS(100));
+        bsp_i2c_unlock();
+    } else {
+        err = ESP_ERR_TIMEOUT;
+    }
 
     if (err == ESP_OK) {
         ESP_LOGI(TAG, "Backlight LCD %s", on ? "ENCENDIDO" : "APAGADO");
