@@ -21,10 +21,19 @@ static const char *TAG = "bsp_touch";
 static uint8_t s_gt911_addr = BSP_TOUCH_GT911_ADDR_PRIM;
 static bool s_touch_initialized = false;
 
+static esp_err_t touch_i2c_write_byte(uint8_t addr, uint8_t val)
+{
+    if (bsp_i2c_lock(50) != ESP_OK) {
+        return ESP_ERR_TIMEOUT;
+    }
+    esp_err_t err = i2c_master_write_to_device(BSP_TOUCH_I2C_NUM, addr, &val, 1, pdMS_TO_TICKS(50));
+    bsp_i2c_unlock();
+    return err;
+}
+
 static void gt911_hardware_reset(void)
 {
-    uint8_t set_cmd = 0x01;
-    if (i2c_master_write_to_device(BSP_TOUCH_I2C_NUM, CH422G_I2C_ADDR_SET, &set_cmd, 1, pdMS_TO_TICKS(50)) != ESP_OK) {
+    if (touch_i2c_write_byte(CH422G_I2C_ADDR_SET, 0x01) != ESP_OK) {
         return;
     }
 
@@ -38,8 +47,7 @@ static void gt911_hardware_reset(void)
     gpio_config(&io_conf);
 
     // 0x2C: TP_RST LOW, LCD_RST HIGH
-    uint8_t write_buf = 0x2C;
-    i2c_master_write_to_device(BSP_TOUCH_I2C_NUM, CH422G_I2C_ADDR_IO, &write_buf, 1, pdMS_TO_TICKS(50));
+    touch_i2c_write_byte(CH422G_I2C_ADDR_IO, 0x2C);
     vTaskDelay(pdMS_TO_TICKS(10));
 
     // INT en LOW para seleccionar direccion 0x5D
@@ -47,8 +55,7 @@ static void gt911_hardware_reset(void)
     vTaskDelay(pdMS_TO_TICKS(10));
 
     // 0x2E: TP_RST HIGH, LCD_RST HIGH
-    write_buf = 0x2E;
-    i2c_master_write_to_device(BSP_TOUCH_I2C_NUM, CH422G_I2C_ADDR_IO, &write_buf, 1, pdMS_TO_TICKS(50));
+    touch_i2c_write_byte(CH422G_I2C_ADDR_IO, 0x2E);
     vTaskDelay(pdMS_TO_TICKS(50));
 
     gpio_set_direction(BSP_TOUCH_INT_GPIO, GPIO_MODE_INPUT);
@@ -57,7 +64,12 @@ static void gt911_hardware_reset(void)
 static esp_err_t gt911_read_reg(uint16_t reg, uint8_t *data, size_t len)
 {
     uint8_t reg_buf[2] = { (uint8_t)(reg >> 8), (uint8_t)(reg & 0xFF) };
-    return i2c_master_write_read_device(BSP_TOUCH_I2C_NUM, s_gt911_addr, reg_buf, 2, data, len, pdMS_TO_TICKS(50));
+    if (bsp_i2c_lock(50) != ESP_OK) {
+        return ESP_ERR_TIMEOUT;
+    }
+    esp_err_t err = i2c_master_write_read_device(BSP_TOUCH_I2C_NUM, s_gt911_addr, reg_buf, 2, data, len, pdMS_TO_TICKS(50));
+    bsp_i2c_unlock();
+    return err;
 }
 
 static esp_err_t gt911_write_reg(uint16_t reg, const uint8_t *data, size_t len)
@@ -68,7 +80,12 @@ static esp_err_t gt911_write_reg(uint16_t reg, const uint8_t *data, size_t len)
     if (len > 0 && data != NULL) {
         memcpy(&buf[2], data, len);
     }
-    return i2c_master_write_to_device(BSP_TOUCH_I2C_NUM, s_gt911_addr, buf, len + 2, pdMS_TO_TICKS(50));
+    if (bsp_i2c_lock(50) != ESP_OK) {
+        return ESP_ERR_TIMEOUT;
+    }
+    esp_err_t err = i2c_master_write_to_device(BSP_TOUCH_I2C_NUM, s_gt911_addr, buf, len + 2, pdMS_TO_TICKS(50));
+    bsp_i2c_unlock();
+    return err;
 }
 
 esp_err_t bsp_touch_init(void)

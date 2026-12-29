@@ -20,6 +20,7 @@ idf_component_register(
         mesh_net
         esp_driver_gpio
         bsp_display
+        io_expander
         ui
         lvgl
         esp_lvgl_port
